@@ -1,0 +1,39 @@
+{
+  "n_orders": 138116,
+  "n_completed": 113559,
+  "n_customers": 24911,
+  "date_min": "2021-01-01",
+  "date_max": "2025-12-31",
+  "delay": {
+    "best": "Gradient Boosting",
+    "auc": 0.5014630451251522,
+    "base_rate": 0.14869803362128936,
+    "n_test": 22712
+  },
+  "rating": {
+    "r2": 0.22056019262162296,
+    "mae": 0.3411943468711638,
+    "rating_by_status": {
+      "Delayed": 3.225,
+      "Early": 4.017,
+      "On Time": 3.727
+    },
+    "top_driver": "Delivery status"
+  },
+  "clusters": {
+    "k": 5,
+    "silhouette": 0.15277767981232315,
+    "names": [
+      "Lapsing Customers",
+      "Frequent Cancellers",
+      "High-Value Loyalists",
+      "Delay-Hit & Unhappy",
+      "Frequent Returners"
+    ],
+    "n_customers": 24748,
+    "pca_var": [
+      0.23,
+      0.157
+    ]
+  }
+}

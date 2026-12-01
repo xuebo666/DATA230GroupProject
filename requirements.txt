@@ -1,0 +1,10 @@
+pandas>=2.2
+numpy>=1.26
+scikit-learn==1.9.1
+joblib>=1.4
+plotly>=6.0
+streamlit>=1.50
+# notebook only
+matplotlib
+seaborn
+kagglehub
