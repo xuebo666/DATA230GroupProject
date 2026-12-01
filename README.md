@@ -15,7 +15,7 @@ Dataset: 138,116 orders × 46 original columns (55 after cleaning), 24,911 custo
 | Cleaning + EDA recap | `dataset.ipynb` Parts 1–3, `eda_figures/` |
 | Predictive analysis | `ml_pipeline.py` (also run from `dataset.ipynb` Part 4) |
 | ≥ 6 ML visuals, feature importance, explainability | `streamlit_app.py` (about 12 ML charts across 4 pages) |
-| Interactive dashboard, not Tableau (Tableau = mid-presentation) | `streamlit_app.py` (Streamlit) |
+| Interactive dashboard, (Tableau = mid-presentation) | `streamlit_app.py` (Streamlit) |
 
 ### ML results
 | Model | Type | Result | Takeaway |
