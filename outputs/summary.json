@@ -4,36 +4,140 @@
   "n_customers": 24911,
   "date_min": "2021-01-01",
   "date_max": "2025-12-31",
+  "data_quality": {
+    "early_with_zero_gap": 511,
+    "delayed_without_positive_gap": 0,
+    "on_time_with_nonzero_gap": 0
+  },
+  "validation": "train/test split and CV grouped by customer_id",
   "delay": {
     "best": "Gradient Boosting",
-    "auc": 0.5014630451251522,
+    "auc": 0.4953452615260463,
+    "auc_ci95": [
+      0.4851211690503217,
+      0.5065790309960682
+    ],
+    "cv_auc": {
+      "Logistic Regression": [
+        0.4924,
+        0.0033
+      ],
+      "Gradient Boosting": [
+        0.4945,
+        0.0061
+      ]
+    },
+    "permutation_test": {
+      "model": "Logistic Regression",
+      "auc": 0.4911763434694108,
+      "null_mean": 0.4989590132490077,
+      "p_value": 1.0,
+      "n_permutations": 30
+    },
+    "features_significant_bonferroni": 0,
+    "max_cramers_v": 0.01206958379150997,
+    "cost": {
+      "best_threshold": 0.25,
+      "best_cost": 1.4860745956062564,
+      "flag_none": 1.4861191569003163,
+      "flag_all": 2.743059578450158,
+      "assumptions": {
+        "missed_delay": 10.0,
+        "intervention": 2.0,
+        "saves": 0.5
+      }
+    },
     "base_rate": 0.14869803362128936,
-    "n_test": 22712
+    "n_test": 22441
   },
   "rating": {
-    "r2": 0.22056019262162296,
-    "mae": 0.3411943468711638,
+    "r2": 0.2172228637372452,
+    "mae": 0.34129578315312775,
+    "r2_status_only": 0.18169991860179457,
+    "cv_r2": [
+      0.2178,
+      0.0017
+    ],
+    "time_holdout_r2": 0.21717156563972506,
+    "best_params": {
+      "min_samples_leaf": 100.0,
+      "max_leaf_nodes": 7.0,
+      "max_iter": 400.0,
+      "learning_rate": 0.08,
+      "l2_regularization": 1.0
+    },
     "rating_by_status": {
       "Delayed": 3.225,
       "Early": 4.017,
       "On Time": 3.727
     },
-    "top_driver": "Delivery status"
+    "severity_slope_per_day_late": 0.0029242957903970286,
+    "delay_cost_by_segment": {
+      "Business": 0.497,
+      "Consumer": 0.497,
+      "Premium": 0.499,
+      "VIP": 0.529
+    },
+    "status_gap": {
+      "Delayed": 3,
+      "Early": -1,
+      "On Time": 0
+    },
+    "top_driver": "Delivery outcome (status + days late)"
+  },
+  "disappointment": {
+    "threshold": 3.5,
+    "base_rate": 0.3124014829295785,
+    "auc": {
+      "After delivery": 0.7070671532924129,
+      "At checkout": 0.5768287236084283
+    },
+    "pr_auc": {
+      "After delivery": 0.5538057905973481,
+      "At checkout": 0.38021310871021674
+    },
+    "best_model": {
+      "After delivery": "Gradient Boosting \u00b7 After delivery",
+      "At checkout": "Gradient Boosting \u00b7 At checkout"
+    },
+    "top20pct_disappointed_rate": 63.03475935828877,
+    "top_driver": "Delivery outcome (status + days late)"
   },
   "clusters": {
-    "k": 5,
-    "silhouette": 0.15277767981232315,
+    "k": 6,
+    "silhouette": 0.13198330488404542,
+    "stability_ari": [
+      0.967,
+      0.007
+    ],
     "names": [
       "Lapsing Customers",
       "Frequent Cancellers",
-      "High-Value Loyalists",
       "Delay-Hit & Unhappy",
+      "High-Value Loyalists",
+      "Occasional Buyers",
       "Frequent Returners"
     ],
     "n_customers": 24748,
+    "revenue_share": {
+      "Delay-Hit & Unhappy": 22.8,
+      "Frequent Cancellers": 15.5,
+      "Frequent Returners": 13.0,
+      "High-Value Loyalists": 39.0,
+      "Lapsing Customers": 8.1,
+      "Occasional Buyers": 1.7
+    },
+    "customer_share": {
+      "Delay-Hit & Unhappy": 19.1,
+      "Frequent Cancellers": 17.2,
+      "Frequent Returners": 14.4,
+      "High-Value Loyalists": 28.2,
+      "Lapsing Customers": 11.9,
+      "Occasional Buyers": 9.2
+    },
     "pca_var": [
-      0.23,
-      0.157
+      0.254,
+      0.156
     ]
   }
 }

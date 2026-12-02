@@ -1,21 +1,21 @@
 Term,Coefficient
-delivery_status_Delayed,-0.4364866265214057
-delivery_status_Early,0.3645873218637394
-customer_segment_VIP,0.12192467932020265
-customer_segment_Consumer,-0.07429711348158925
-customer_segment_Business,-0.07407735111459646
-delivery_status_On Time,0.07189930465766471
-customer_segment_Premium,0.026449785275983864
-discount_pct,0.014896361574814953
-marketing_channel_Email Marketing,-0.014649818132852013
-quantity,0.012125854282791353
-shipping_cost,0.011528912111377253
-marketing_channel_Affiliate,0.0109266485336934
-gender_Non-Binary,0.009079608504034158
-marketing_channel_YouTube,-0.006237272557836634
-region_South,0.0057250524474097095
-shipping_method_Standard,0.005390060112532454
-shipping_method_Same Day,-0.005308135627365147
-gross_sales,0.00530407651944885
-gender_Male,-0.005150566498046276
-payment_method_Digital Wallet,-0.005042263728641324
+delivery_status_Delayed,-0.43350092152586606
+delivery_status_Early,0.36224161357748896
+customer_segment_VIP,0.12197482665245715
+customer_segment_Business,-0.07587074174409981
+customer_segment_Consumer,-0.07438962388252046
+delivery_status_On Time,0.07125930794912061
+customer_segment_Premium,0.02828553897429924
+discount_pct,0.014872803602949026
+quantity,0.012568310358350985
+shipping_cost,0.012318390563682958
+marketing_channel_Email Marketing,-0.010624747669115354
+marketing_channel_Affiliate,0.00812726391727836
+shipping_method_Same Day,-0.00748252112998728
+shipping_method_Standard,0.005642509371429478
+marketing_channel_TikTok,-0.005385291861127041
+region_South,0.005277145494816226
+region_East,-0.005013549819346462
+payment_method_Digital Wallet,-0.004994158175882632
+marketing_channel_YouTube,-0.004626001341742373
+gender_Non-Binary,0.004563584079584529
