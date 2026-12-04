@@ -58,7 +58,7 @@ def metric(col, label, value, sub=None):
 
 # ------------------------------------------------------------------ sidebar
 PAGES = ["1 · Overview", "2 · Can we predict delays?", "3 · What drives ratings?",
-         "4 · Who should we contact?", "5 · What-if simulator"]
+         "4 · What-if simulator"]
 st.sidebar.title("Delivery and Ratings")
 page = st.sidebar.radio("Section", PAGES)
 st.sidebar.markdown("---")
@@ -70,45 +70,61 @@ st.sidebar.caption("All results come from held-out test data (80/20 split by cus
 if page == PAGES[0]:
     st.title("Delivery and Ratings Analytics")
     st.markdown("**Question:** can we spot orders that will disappoint customers, and what should we do?")
-    c = st.columns(4)
-    metric(c[0], "Completed orders", f"{S['n_completed']:,}")
-    metric(c[1], "Delay rate", f"{D['base_rate']:.1%}")
-    metric(c[2], "Average rating", f"{rbs['On Time']:.2f}★", "when on time")
-    metric(c[3], "Stars lost when late", f"{stars_lost:.2f}★")
+    ov = load("overview_kpis.csv")
+    ov["month"] = pd.to_datetime(ov["month"])
+    y_min, y_max = int(ov["month"].dt.year.min()), int(ov["month"].dt.year.max())
+    f1, f2 = st.columns(2)
+    seg = f1.selectbox("Customer segment", ["All customers"] + sorted(ov["customer_segment"].unique()))
+    years = f2.slider("Years", y_min, y_max, (y_min, y_max))
 
+    sel = ov[ov["month"].dt.year.between(*years)]
+    if seg != "All customers":
+        sel = sel[sel["customer_segment"] == seg]
+    by = sel.groupby("delivery_status")[["Orders", "Rated", "Rating_sum"]].sum()
+    by["Avg rating"] = by["Rating_sum"] / by["Rated"]
+    n_orders = int(by["Orders"].sum())
+    delay_rate = by.loc["Delayed", "Orders"] / n_orders
+    on_time = by.loc["On Time", "Avg rating"]
+    lost = on_time - by.loc["Delayed", "Avg rating"]
+    filtered = seg != "All customers" or years != (y_min, y_max)
+
+    def vs_all(value, overall, fmt, unit=""):
+        if not filtered:
+            return None
+        diff = f"{value - overall:{fmt}}"
+        return "same as all orders" if float(diff) == 0 else f"{diff}{unit} vs all orders"
+
+    c = st.columns(4)
+    metric(c[0], "Completed orders", f"{n_orders:,}",
+           f"{n_orders / S['n_completed']:.0%} of all orders" if filtered else None)
+    metric(c[1], "Delay rate", f"{delay_rate:.1%}", vs_all(delay_rate * 100, D["base_rate"] * 100, "+.1f", " pts"))
+    metric(c[2], "Average rating when on time", f"{on_time:.2f}★", vs_all(on_time, rbs["On Time"], "+.2f"))
+    metric(c[3], "Stars lost when late", f"{lost:.2f}★", vs_all(lost, stars_lost, "+.2f"))
+
+    label = f"{seg}, {years[0]}–{years[1]}" if years[0] != years[1] else f"{seg}, {years[0]}"
     left, right = st.columns(2)
     with left:
-        inter = load("rating_interaction.csv")
-        seg = st.selectbox("Customer segment", ["All customers"] + sorted(inter["customer_segment"].unique()))
-        if seg == "All customers":
-            df = pd.DataFrame({"Delivery status": list(rbs), "Avg rating": list(rbs.values())})
-        else:
-            df = inter[inter["customer_segment"] == seg].rename(
-                columns={"delivery_status": "Delivery status", "Observed rating": "Avg rating"})
-        df = df.set_index("Delivery status").loc[["Early", "On Time", "Delayed"]].reset_index()
+        df = by.loc[["Early", "On Time", "Delayed"]].reset_index().rename(columns={"delivery_status": "Delivery status"})
         fig = px.bar(df, x="Delivery status", y="Avg rating", color="Delivery status", text_auto=".2f",
-                     color_discrete_map=STATUS_COLORS, title=f"Average rating by delivery outcome: {seg}")
+                     color_discrete_map=STATUS_COLORS, title=f"Average rating by delivery outcome: {label}")
         fig.update_yaxes(range=[0, 5]).update_layout(showlegend=False)
         show(fig)
     with right:
-        m = load("monthly_kpis.csv")
-        m["month"] = pd.to_datetime(m["month"])
-        years = st.slider("Years", int(m["month"].dt.year.min()), int(m["month"].dt.year.max()),
-                          (int(m["month"].dt.year.min()), int(m["month"].dt.year.max())))
-        m = m[m["month"].dt.year.between(*years)]
+        m = sel.groupby("month").apply(lambda g: pd.Series({
+            "Delay rate (%)": g.loc[g["delivery_status"] == "Delayed", "Orders"].sum() / g["Orders"].sum() * 100,
+            "Avg rating": g["Rating_sum"].sum() / g["Rated"].sum()}), include_groups=False).reset_index()
         fig = go.Figure()
-        fig.add_scatter(x=m["month"], y=m["Delay_rate"], name="Delay rate (%)", line=dict(color=RED))
-        fig.add_scatter(x=m["month"], y=m["Avg_rating"], name="Avg rating", yaxis="y2",
-                        line=dict(color=BLUE))
-        fig.update_layout(title="Monthly delay rate and average rating",
+        fig.add_scatter(x=m["month"], y=m["Delay rate (%)"], name="Delay rate (%)", line=dict(color=RED))
+        fig.add_scatter(x=m["month"], y=m["Avg rating"], name="Avg rating", yaxis="y2", line=dict(color=BLUE))
+        fig.update_layout(title=f"Monthly delay rate and average rating: {label}",
                           yaxis=dict(title="Delay rate (%)", range=[0, 30]),
-                          yaxis2=dict(title="Avg rating", overlaying="y", side="right", range=[3, 4]),
+                          yaxis2=dict(title="Avg rating", overlaying="y", side="right", range=[3, 4.2]),
                           legend=dict(orientation="h", y=-0.2))
         show(fig)
 
-    st.info(f"**The story:** late orders lose about **{stars_lost:.1f} stars**. Delays can't be predicted at "
+    st.info(f"**The story:** late orders lose about **{lost:.1f} stars** ({label}). Delays can't be predicted at "
             "checkout (page 2), but they are the main driver of ratings (page 3), so the business should "
-            "act *after* an order runs late (page 4).")
+            "act as soon as an order runs late (page 4 lets you try it).")
 
 # ========================================================= 2 DELAY MODEL
 elif page == PAGES[1]:
@@ -206,41 +222,7 @@ elif page == PAGES[2]:
                f"**{stars_lost:.1f}★** in every segment, and each extra day late adds almost nothing "
                f"({R['severity_slope_per_day_late']:.3f}★/day): being late at all is what hurts.")
 
-# ===================================================== 4 WHO TO CONTACT
-elif page == PAGES[3]:
-    st.title("Who should we contact?")
-    if not DIS:
-        st.warning("Disappointment outputs missing. Re-run `python ml_pipeline.py`.")
-        st.stop()
-    st.markdown(f"**Classification:** will the customer rate the order below **{DIS['threshold']}★**? "
-                f"({DIS['base_rate']:.0%} of orders are disappointing.)")
-    stage = st.radio("When do we predict?", ["After delivery", "At checkout"], horizontal=True)
-    lift = load("disappoint_lift.csv")
-    lift = lift[lift["Stage"] == stage].sort_values("Risk decile")
-    pct = st.slider("Contact the riskiest … % of orders", 10, 100, 20, 10)
-    k = pct // 10
-    chosen = lift[lift["Risk decile"] > 10 - k]
-    disappointed = (lift["Orders"] * lift["Disappointed_rate"] / 100)
-    hit_rate = (chosen["Orders"] * chosen["Disappointed_rate"]).sum() / chosen["Orders"].sum()
-    captured = disappointed[lift["Risk decile"] > 10 - k].sum() / disappointed.sum() * 100
-
-    c = st.columns(3)
-    metric(c[0], "Model ROC-AUC", f"{DIS['auc'][stage]:.2f}")
-    metric(c[1], "Disappointed among contacted", f"{hit_rate:.0f}%", f"vs {DIS['base_rate']:.0%} at random")
-    metric(c[2], "Share of all disappointed reached", f"{captured:.0f}%")
-
-    lift = lift.assign(Contacted=lift["Risk decile"] > 10 - k)
-    fig = px.bar(lift, x="Risk decile", y="Disappointed_rate", color="Contacted", text_auto=".0f",
-                 color_discrete_map={True: BLUE, False: "#c9d3de"},
-                 title=f"Disappointed rate by predicted risk ({stage.lower()})")
-    fig.add_hline(y=DIS["base_rate"] * 100, line_dash="dash", line_color=RED, annotation_text="average")
-    fig.update_yaxes(title="Disappointed (%)", range=[0, 100]).update_xaxes(dtick=1)
-    fig.update_layout(showlegend=False)
-    show(fig, 400)
-    st.success("**Takeaway:** after delivery, the model finds disappointed customers far better than chance. "
-               "Contact the riskiest orders first with an apology and a coupon.")
-
-# ======================================================= 5 WHAT-IF SIMULATOR
+# ======================================================= 4 WHAT-IF SIMULATOR
 else:
     st.title("What-if simulator")
     st.markdown("Move the sliders to change an order and see the **predicted rating** from the "
