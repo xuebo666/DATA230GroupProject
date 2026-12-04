@@ -14,7 +14,7 @@ Dataset: 138,116 orders × 46 original columns (55 after cleaning), 24,911 custo
 |---|---|
 | Cleaning + EDA recap | `dataset.ipynb` Parts 1–3, `eda_figures/` |
 | Predictive analysis | `ml_pipeline.py` (also run from `dataset.ipynb` Part 4) |
-| ≥ 6 ML visuals, feature importance, explainability | `streamlit_app.py` (about 25 ML charts across 6 pages) |
+| ≥ 6 ML visuals, feature importance, explainability | `streamlit_app.py` (5 pages, each with a slider or selector) |
 | Interactive dashboard, (Tableau = mid-presentation) | `streamlit_app.py` (Streamlit) |
 
 ### ML results
@@ -25,7 +25,6 @@ All splits and cross-validation are **grouped by customer** (no customer in both
 | Delay classifier (LogReg, Gradient Boosting; 23 checkout features) | Classification | ROC-AUC 0.495 (95% CI 0.485–0.507); 5-fold CV 0.494 ± 0.006; permutation test p = 1.0; 0 of 23 features significant after Bonferroni (max Cramér's V 0.012) | Delays can't be predicted at checkout. Under the cost scenario, acting on the model saves $0.00 per order vs. doing nothing |
 | Rating model (tuned Gradient Boosting vs Linear vs status-only vs baseline) | Regression | R² 0.217, MAE 0.34 stars; CV R² 0.218 ± 0.002; 2025 time holdout R² 0.217 | Delivery status alone already gives R² 0.18. Being late costs ~0.5 stars, and *how* late does not matter (+0.003 stars per extra day). VIP customers lose slightly more (0.53 stars) |
 | Disappointment classifier (rating < 3.5, 31% of orders) | Classification | ROC-AUC 0.58 at checkout → 0.71 after delivery | The 20% of orders with the highest risk after delivery are 63% disappointed (2× the base rate): a usable list of customers for service recovery |
-| Customer segmentation (K-Means on log-scaled, shrunk rates; k=6) | Clustering | Silhouette 0.13; stability ARI 0.97 ± 0.01 over 80% subsamples | Clusters overlap but are very reproducible. High-Value Loyalists = 28% of customers, 39% of revenue. Delay-Hit & Unhappy (19% of customers, 23% of revenue) were unlucky, not a type of customer: target them for recovery. Dashboard page 5 |
 
 Data quality: 511 orders are labelled "Early" but have a delay gap of 0 days (`summary.json → data_quality`).
 
@@ -48,9 +47,8 @@ To regenerate them, put `data/ecommerce_clean.csv` in place and run `python ml_p
 - run `dataset.ipynb` through Part 4, which saves it and runs the pipeline.
 
 ## Dashboard — Streamlit: "Delivery and Ratings Analytics"
-1. Overview: KPIs, rating by delivery outcome, monthly delay rate vs rating, 4-step story
-2. Can we predict delays? Significance tiles (AUC 95% CI, CV, permutation p, Bonferroni), metrics, ROC, lift by risk decile, delay-rate range + chi-square per feature, permutation null, cost per threshold, confusion matrix
-3. What drives ratings? Model comparison (incl. status-only), CV and 2025-holdout table, grouped permutation importance, linear coefficients, partial dependence (selectable), rating by days late, delay penalty by segment, actual vs predicted, residuals (filterable)
-4. Who will be disappointed? Checkout vs after-delivery ROC, lift by decile, feature importance, precision-recall
-5. Customer segments: customer vs revenue share, z-score heatmap, PCA scatter, choosing k (silhouette + stability), profiles
-6. What-if simulator: change order details, see the predicted rating and how much a delay would cost
+1. Overview: KPIs, rating by delivery outcome (segment selector), monthly delay rate vs rating (year slider)
+2. Can we predict delays? AUC, permutation test and Bonferroni tiles, ROC curve, delay rate by risk decile, cost per order (threshold slider)
+3. What drives ratings? R² and MAE vs baseline, permutation importance (number-of-features slider), partial dependence (feature selector)
+4. Who should we contact? Checkout vs after-delivery toggle, "contact the riskiest X%" slider, disappointed rate by risk decile
+5. What-if simulator: days late, segment, order value and discount controls; predicted-rating gauge and rating for each delivery day

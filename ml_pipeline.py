@@ -4,7 +4,6 @@ ML pipeline for the final presentation.
   1. Delay classifier (checkout-time features only)   -> null result, backed by statistical tests
   2. Customer-rating regressor (satisfaction drivers)  -> explainable model + what-if
   3. Disappointment classifier (rating < 3.5)          -> who to contact, at checkout vs after delivery
-  4. Customer segmentation (K-Means clustering)        -> actionable customer groups
 
 Validation rules used everywhere:
   * Train/test splits and cross-validation are grouped by customer_id, so no customer appears in both
@@ -23,16 +22,14 @@ import numpy as np
 import pandas as pd
 from scipy.stats import chi2_contingency
 from sklearn.base import clone
-from sklearn.cluster import KMeans
 from sklearn.compose import ColumnTransformer
-from sklearn.decomposition import PCA
 from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.metrics import (
-    accuracy_score, adjusted_rand_score, average_precision_score, brier_score_loss,
+    accuracy_score, average_precision_score, brier_score_loss,
     confusion_matrix, f1_score, get_scorer, mean_absolute_error, precision_recall_curve,
-    precision_score, r2_score, recall_score, roc_auc_score, roc_curve, silhouette_score,
+    precision_score, r2_score, recall_score, roc_auc_score, roc_curve,
 )
 from sklearn.model_selection import (
     GroupKFold, GroupShuffleSplit, RandomizedSearchCV, cross_validate, permutation_test_score,
@@ -58,7 +55,6 @@ COST_INTERVENTION = 2.0    # proactive action on a flagged order (upgrade, notic
 INTERVENTION_SAVES = 0.5   # share of the delay damage avoided when the order was flagged
 
 DISAPPOINTED_BELOW = 3.5   # rating < 3.5 = not "Positive" in review_sentiment
-PRIOR_ORDERS = 5           # pseudo-orders for shrinking per-customer rates (empirical Bayes)
 
 # Features known when the order is placed (same leakage rules as the notebook).
 # Amounts are used as-is: every currency has a median order of about 1,000, so values are comparable.
@@ -82,10 +78,6 @@ RATING_NUM = ["delay_gap_days", "estimated_delivery_days", "discount_pct", "gros
 # delivery_status is fully determined by the sign of delay_gap_days, so the two are measured
 # together; shuffling only one of them would understate their importance.
 DELIVERY_GROUP = ["delivery_status", "delay_gap_days"]
-
-CLUSTER_FEATURES = ["orders", "avg_order_value", "total_net_sales", "avg_discount_pct",
-                    "return_rate", "cancel_rate", "delay_rate", "avg_rating", "recency_days"]
-LOG_FEATURES = ["orders", "avg_order_value", "total_net_sales"]  # skewed: log before scaling
 
 FEATURE_LABELS = {
     "delivery_status": "Delivery status", "delay_gap_days": "Days late vs. promise",
@@ -583,142 +575,6 @@ def run_disappointment_model(model_df: pd.DataFrame) -> dict:
             "top_driver": imp.iloc[0]["Feature"]}
 
 
-#  4. customer clusters
-def shrink(rate: pd.Series, n: pd.Series, prior: float, m: float = PRIOR_ORDERS) -> pd.Series:
-    """Empirical-Bayes style shrinkage: customers with few orders are pulled toward the average."""
-    return (rate * n + prior * m) / (n + m)
-
-
-def build_customer_table(df: pd.DataFrame) -> pd.DataFrame:
-    ref = df["order_datetime"].max()
-    comp = df[df["order_status"] == "Completed"]
-    g = df.groupby("customer_id")
-    cust = pd.DataFrame({
-        "orders": g["order_id"].count(),
-        "raw_return_rate": g["order_status"].apply(lambda s: (s == "Returned").mean()),
-        "raw_cancel_rate": g["order_status"].apply(lambda s: (s == "Cancelled").mean()),
-        "recency_days": (ref - g["order_datetime"].max()).dt.days,
-        "customer_segment": g["customer_segment"].first(),
-        "customer_country": g["customer_country"].first(),
-        "region": g["region"].first(),
-        "customer_age": g["customer_age"].first(),
-    })
-    gc = comp.groupby("customer_id")
-    cust["completed_orders"] = gc["order_id"].count()
-    cust["total_net_sales"] = gc["net_sales"].sum()
-    cust["avg_order_value"] = gc["gross_sales"].mean()
-    cust["avg_discount_pct"] = gc["discount_pct"].mean()
-    cust["raw_delay_rate"] = gc["delivery_status"].apply(lambda s: (s == "Delayed").mean())
-    cust["raw_avg_rating"] = gc["customer_rating"].mean()
-    cust["rated_orders"] = gc["customer_rating"].count()
-    cust["total_profit"] = gc["profit"].sum()
-    cust = cust.dropna(subset=["avg_order_value"])  # need at least one completed order
-
-    # Rates from 1-5 orders are very noisy; shrink them toward the overall average.
-    all_status = df["order_status"]
-    cust["return_rate"] = shrink(cust["raw_return_rate"], cust["orders"],
-                                 (all_status == "Returned").mean())
-    cust["cancel_rate"] = shrink(cust["raw_cancel_rate"], cust["orders"],
-                                 (all_status == "Cancelled").mean())
-    cust["delay_rate"] = shrink(cust["raw_delay_rate"], cust["completed_orders"],
-                                (comp["delivery_status"] == "Delayed").mean())
-    cust["avg_rating"] = shrink(cust["raw_avg_rating"].fillna(comp["customer_rating"].mean()),
-                                cust["rated_orders"], comp["customer_rating"].mean())
-    return cust.reset_index()
-
-
-def cluster_matrix(cust: pd.DataFrame) -> np.ndarray:
-    X = cust[CLUSTER_FEATURES].copy()
-    for f in LOG_FEATURES:
-        X[f] = np.log1p(X[f].clip(lower=0))
-    return StandardScaler().fit_transform(X)
-
-
-def cluster_stability(Xs: np.ndarray, k: int, n_boot: int = 10) -> tuple[float, float]:
-    """Refit on 80% subsamples and compare labels with the full fit (adjusted Rand index)."""
-    ref = KMeans(n_clusters=k, n_init=10, random_state=SEED).fit(Xs).labels_
-    rng = np.random.default_rng(SEED)
-    aris = []
-    for b in range(n_boot):
-        idx = rng.choice(len(Xs), size=int(0.8 * len(Xs)), replace=False)
-        km = KMeans(n_clusters=k, n_init=10, random_state=SEED + b + 1).fit(Xs[idx])
-        aris.append(adjusted_rand_score(ref, km.predict(Xs)))
-    return float(np.mean(aris)), float(np.std(aris))
-
-
-def name_clusters(profile: pd.DataFrame) -> dict:
-    """Give each cluster a short business name from its standout traits (z-scores)."""
-    z = (profile - profile.mean()) / profile.std(ddof=0)
-    names, used = {}, set()
-    rules = [  # (feature, direction, name)
-        ("total_net_sales", 1, "High-Value Loyalists"), ("return_rate", 1, "Frequent Returners"),
-        ("cancel_rate", 1, "Frequent Cancellers"), ("delay_rate", 1, "Delay-Hit & Unhappy"),
-        ("recency_days", 1, "Lapsing Customers"), ("avg_discount_pct", 1, "Discount Seekers"),
-        ("orders", -1, "Occasional Buyers"), ("avg_rating", 1, "Happy Regulars"),
-    ]
-    for c in z.index:
-        best = max(rules, key=lambda r: z.loc[c, r[0]] * r[1])
-        name = best[2]
-        if name in used:
-            name = f"{name} ({c})"
-        used.add(name)
-        names[c] = name
-    return names
-
-
-def run_clustering(df: pd.DataFrame) -> dict:
-    cust = build_customer_table(df)
-    Xs = cluster_matrix(cust)
-
-    rng = np.random.default_rng(SEED)
-    idx = rng.choice(len(Xs), size=min(8000, len(Xs)), replace=False)
-    sel = []
-    for k in range(2, 9):
-        km = KMeans(n_clusters=k, n_init=10, random_state=SEED).fit(Xs)
-        row = {"k": k, "Inertia": km.inertia_,
-               "Silhouette": silhouette_score(Xs[idx], km.labels_[idx])}
-        if 4 <= k <= 6:
-            row["Stability ARI mean"], row["Stability ARI std"] = cluster_stability(Xs, k)
-        sel.append(row)
-    sel = pd.DataFrame(sel)
-    sel.to_csv(OUT / "cluster_selection.csv", index=False)
-    # Business-usable range: best silhouette among 4-6 segments
-    k = int(sel[sel["k"].between(4, 6)].sort_values("Silhouette", ascending=False).iloc[0]["k"])
-
-    km = KMeans(n_clusters=k, n_init=20, random_state=SEED).fit(Xs)
-    cust["cluster_id"] = km.labels_
-    profile = cust.groupby("cluster_id")[CLUSTER_FEATURES].mean()
-    names = name_clusters(profile)
-    cust["cluster"] = cust["cluster_id"].map(names)
-
-    pca = PCA(n_components=2, random_state=SEED).fit(Xs)
-    pcs = pca.transform(Xs)
-    cust["PC1"], cust["PC2"] = pcs[:, 0], pcs[:, 1]
-    cust.to_csv(OUT / "customer_clusters.csv", index=False)
-
-    prof = cust.groupby("cluster").agg(
-        Customers=("customer_id", "count"), **{f: (f, "mean") for f in CLUSTER_FEATURES},
-        total_profit=("total_profit", "sum"), revenue=("total_net_sales", "sum")).reset_index()
-    prof["Share of customers %"] = prof["Customers"] / prof["Customers"].sum() * 100
-    prof["Share of revenue %"] = prof["revenue"] / prof["revenue"].sum() * 100
-    prof.to_csv(OUT / "cluster_profiles.csv", index=False)
-
-    zprof = (profile - profile.mean()) / profile.std(ddof=0)
-    zprof.index = zprof.index.map(names)
-    zprof.to_csv(OUT / "cluster_zscores.csv")
-
-    loadings = pd.DataFrame(pca.components_.T, index=CLUSTER_FEATURES, columns=["PC1", "PC2"])
-    loadings.to_csv(OUT / "cluster_pca_loadings.csv")
-    s = sel.set_index("k").loc[k]
-    return {"k": k, "silhouette": float(s["Silhouette"]),
-            "stability_ari": [round(float(s["Stability ARI mean"]), 3),
-                              round(float(s["Stability ARI std"]), 3)],
-            "names": list(names.values()), "n_customers": int(len(cust)),
-            "revenue_share": prof.set_index("cluster")["Share of revenue %"].round(1).to_dict(),
-            "customer_share": prof.set_index("cluster")["Share of customers %"].round(1).to_dict(),
-            "pca_var": pca.explained_variance_ratio_.round(3).tolist()}
-
-
 # main
 def main(path: str | None = None) -> dict:
     OUT.mkdir(exist_ok=True)
@@ -733,18 +589,15 @@ def main(path: str | None = None) -> dict:
                "date_max": str(df["order_datetime"].max().date()),
                "data_quality": data_quality(model_df),
                "validation": "train/test split and CV grouped by customer_id"}
-    print("1/4 Delay classifier ...")
+    print("1/3 Delay classifier ...")
     summary["delay"] = run_delay_model(model_df)
     print("   ", summary["delay"])
-    print("2/4 Rating regressor ...")
+    print("2/3 Rating regressor ...")
     summary["rating"] = run_rating_model(model_df)
     print("   ", summary["rating"])
-    print("3/4 Disappointment classifier ...")
+    print("3/3 Disappointment classifier ...")
     summary["disappointment"] = run_disappointment_model(model_df)
     print("   ", summary["disappointment"])
-    print("4/4 Customer clustering ...")
-    summary["clusters"] = run_clustering(df)
-    print("   ", summary["clusters"])
 
     # Monthly KPIs for context charts
     monthly = model_df.assign(month=model_df["order_datetime"].dt.to_period("M").dt.to_timestamp()) \

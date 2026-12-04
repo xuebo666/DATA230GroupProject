@@ -53,7 +53,7 @@
   "rating": {
     "r2": 0.2172228637372452,
     "mae": 0.34129578315312775,
-    "r2_status_only": 0.18169991860179457,
+    "r2_status_only": 0.18169991860179702,
     "cv_r2": [
       0.2178,
       0.0017
@@ -71,7 +71,7 @@
       "Early": 4.017,
       "On Time": 3.727
     },
-    "severity_slope_per_day_late": 0.0029242957903970286,
+    "severity_slope_per_day_late": 0.0029242957905057376,
     "delay_cost_by_segment": {
       "Business": 0.497,
       "Consumer": 0.497,
