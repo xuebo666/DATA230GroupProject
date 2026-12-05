@@ -27,7 +27,8 @@ from sklearn.cluster import KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.decomposition import PCA
 from sklearn.dummy import DummyRegressor
-from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
+from sklearn.ensemble import (HistGradientBoostingClassifier, HistGradientBoostingRegressor,
+                              RandomForestClassifier)
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.metrics import (
     accuracy_score, adjusted_rand_score, average_precision_score, brier_score_loss,
@@ -60,7 +61,7 @@ INTERVENTION_SAVES = 0.5   # share of the delay damage avoided when the order wa
 DISAPPOINTED_BELOW = 3.5   # rating < 3.5 = not "Positive" in review_sentiment
 PRIOR_ORDERS = 5           # pseudo-orders for shrinking per-customer rates (empirical Bayes)
 
-# Features known when the order is placed (same leakage rules as the notebook).
+# The 24 features known when the order is placed (same list and leakage rules as dataset.ipynb).
 # Amounts are used as-is: every currency has a median order of about 1,000, so values are comparable.
 CHECKOUT_CAT = [
     "shipping_method", "warehouse", "customer_country", "region", "order_month_name",
@@ -69,8 +70,8 @@ CHECKOUT_CAT = [
 ]
 CHECKOUT_NUM = [
     "estimated_delivery_days", "shipping_cost", "order_hour", "is_weekend", "quantity",
-    "gross_sales", "discount_pct", "customer_age", "has_coupon", "has_campaign",
-    "loyalty_points_earned", "loyalty_points_redeemed",
+    "gross_sales", "discount_pct", "profit_margin_percentage", "customer_age", "has_coupon",
+    "has_campaign", "loyalty_points_earned", "loyalty_points_redeemed",
 ]
 
 # Satisfaction model: checkout features + what happened during delivery.
@@ -98,6 +99,7 @@ FEATURE_LABELS = {
     "customer_country": "Country", "order_month_name": "Order month",
     "order_weekday": "Order weekday", "is_weekend": "Weekend order", "has_campaign": "Campaign",
     "loyalty_points_earned": "Loyalty pts earned", "loyalty_points_redeemed": "Loyalty pts redeemed",
+    "profit_margin_percentage": "Profit margin %",
 }
 DELIVERY_LABEL = "Delivery outcome (status + days late)"
 
@@ -247,6 +249,17 @@ def feature_groups(feats: list[str]) -> dict:
 
 
 # 1. delay model
+def delay_classifiers() -> dict:
+    """The three delay models from dataset.ipynb, all on the same 24 checkout features."""
+    lr_gb = classifiers(CHECKOUT_CAT, CHECKOUT_NUM)
+    rf = Pipeline([("prep", tree_prep(CHECKOUT_CAT, CHECKOUT_NUM)),
+                   ("model", RandomForestClassifier(n_estimators=200, max_depth=12,
+                                                    min_samples_leaf=20, n_jobs=N_JOBS,
+                                                    random_state=SEED))])
+    return {"Logistic Regression": lr_gb["Logistic Regression"], "Random Forest": rf,
+            "Gradient Boosting": lr_gb["Gradient Boosting"]}
+
+
 def delay_cost_curve(y, p) -> pd.DataFrame:
     """Expected cost per order for each threshold, plus the flag-nobody / flag-everyone policies."""
     y = np.asarray(y)
@@ -288,7 +301,7 @@ def run_delay_model(model_df: pd.DataFrame) -> dict:
     tr, te = group_split(len(X), groups)
     X_tr, X_te, y_tr, y_te = X.iloc[tr], X.iloc[te], y.iloc[tr], y.iloc[te]
 
-    models = classifiers(CHECKOUT_CAT, CHECKOUT_NUM)
+    models = delay_classifiers()
     rows, roc_rows, pr_rows, probs = [], [], [], {}
     for name, pipe in models.items():
         pipe.fit(X_tr, y_tr)
@@ -310,7 +323,7 @@ def run_delay_model(model_df: pd.DataFrame) -> dict:
                  columns=["Predicted On Time/Early", "Predicted Delayed"]).to_csv(
         OUT / "delay_confusion.csv")
 
-    # Cross-validated AUC (grouped by customer) for both models
+    # Cross-validated AUC (grouped by customer) for all three models
     folds = group_folds(len(X), groups)
     cv_rows = []
     for name, pipe in models.items():

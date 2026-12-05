@@ -12,33 +12,37 @@
   "validation": "train/test split and CV grouped by customer_id",
   "delay": {
     "best": "Gradient Boosting",
-    "auc": 0.4953452615260463,
+    "auc": 0.5017499938400944,
     "auc_ci95": [
-      0.4851211690503217,
-      0.5065790309960682
+      0.49116521711659666,
+      0.5130196544656166
     ],
     "cv_auc": {
       "Logistic Regression": [
-        0.4924,
-        0.0033
+        0.4923,
+        0.0031
+      ],
+      "Random Forest": [
+        0.4987,
+        0.0039
       ],
       "Gradient Boosting": [
-        0.4945,
-        0.0061
+        0.4955,
+        0.0048
       ]
     },
     "permutation_test": {
       "model": "Logistic Regression",
-      "auc": 0.4911763434694108,
-      "null_mean": 0.4989590132490077,
+      "auc": 0.49101571623360796,
+      "null_mean": 0.4989867224627174,
       "p_value": 1.0,
       "n_permutations": 30
     },
     "features_significant_bonferroni": 0,
     "max_cramers_v": 0.01206958379150997,
     "cost": {
-      "best_threshold": 0.25,
-      "best_cost": 1.4860745956062564,
+      "best_threshold": 0.31,
+      "best_cost": 1.4861191569003165,
       "flag_none": 1.4861191569003163,
       "flag_all": 2.743059578450158,
       "assumptions": {
@@ -89,18 +93,18 @@
     "threshold": 3.5,
     "base_rate": 0.3124014829295785,
     "auc": {
-      "After delivery": 0.7070671532924129,
-      "At checkout": 0.5768287236084283
+      "After delivery": 0.7077332494939353,
+      "At checkout": 0.5737792190116348
     },
     "pr_auc": {
-      "After delivery": 0.5538057905973481,
-      "At checkout": 0.38021310871021674
+      "After delivery": 0.5547916554316601,
+      "At checkout": 0.37727598180308625
     },
     "best_model": {
       "After delivery": "Gradient Boosting \u00b7 After delivery",
       "At checkout": "Gradient Boosting \u00b7 At checkout"
     },
-    "top20pct_disappointed_rate": 63.03475935828877,
+    "top20pct_disappointed_rate": 62.76737967914438,
     "top_driver": "Delivery outcome (status + days late)"
   },
   "clusters": {

@@ -20,7 +20,7 @@ LIGHT_BLUE = "#4f81bd"
 STATUS_COLORS = {"Early": GREEN, "On Time": BLUE, "Delayed": RED}
 MODEL_COLORS = {"Baseline (average rating)": GREY, "Delivery status only": AMBER,
                 "Linear Regression": LIGHT_BLUE, "Gradient Boosting": BLUE,
-                "Logistic Regression": LIGHT_BLUE}
+                "Logistic Regression": LIGHT_BLUE, "Random Forest": GREEN}
 STAGE_COLORS = {"At checkout": GREY, "After delivery": BLUE}
 WIDE = "stretch"
 
@@ -135,7 +135,7 @@ if page == PAGES[0]:
 # 2 DELAY MODEL
 elif page == PAGES[1]:
     st.title("Can we predict delays at checkout?")
-    st.markdown("Classification: **Delayed (1) vs On Time/Early (0)** using 23 features known when the "
+    st.markdown("Classification: **Delayed (1) vs On Time/Early (0)** using 24 features known when the "
                 f"order is placed. An order is flagged when its predicted risk is above the "
                 f"{D['base_rate']:.0%} base rate.")
     if "auc_ci95" in D:
@@ -147,7 +147,7 @@ elif page == PAGES[1]:
         note(c[1], "5-fold CV ROC-AUC", f"{cv[0]:.3f}", f"± {cv[1]:.3f}")
         note(c[2], "Permutation test p-value", f"{pt['p_value']:.2f}",
              f"{pt['n_permutations']} label shuffles")
-        note(c[3], "Features significant (Bonferroni)", f"{D['features_significant_bonferroni']} / 23",
+        note(c[3], "Features significant (Bonferroni)", f"{D['features_significant_bonferroni']} / 24",
              f"max Cramér's V {D['max_cramers_v']:.3f}")
 
     met = load("delay_metrics.csv")
